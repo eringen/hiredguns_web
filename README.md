@@ -1,10 +1,24 @@
 # Hired Guns — web port
 
+[Play Hired Guns in your browser](https://hiredguns.eringen.com/)
+
 A faithful browser port of the original Hired Guns, using the archived Amiga
 CD32 development material as a source reference and allowing its enhanced graphics.
 
 Preserve the original four-character views, gameplay rules, levels, inventory,
 combat, puzzles, and atmosphere. A map editor is out of scope.
+
+Mobile friendly on phones and tablets: rotate to landscape for an enlarged
+active character view, tappable squad views, and on-screen movement, fire,
+reload, and inventory controls.
+
+**Desktop gameplay**
+
+![Original four-character desktop gameplay in Abandoned Depot](docs/screenshots/desktop.png)
+
+**Mobile touch UI (landscape)**
+
+![Mobile gameplay with a large active view, squad previews, and touch controls](docs/screenshots/mobile.png)
 
 ## Current state
 
