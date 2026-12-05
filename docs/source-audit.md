@@ -1,7 +1,8 @@
 # Original source audit
 
 Inspected on 2026-11-21. Counts describe top-level archive members, without
-unpacking the nested `.lha` archives.
+unpacking the nested `.lha` archives. This is a historical audit of the full
+archive; `make source-full` restores references omitted from the minimal build.
 
 ## Provenance
 
@@ -13,7 +14,7 @@ unpacking the nested `.lha` archives.
 - Locally computed SHA-256:
   `2af127e6f96215dad311b3e52683e84ef03c0680ee6335fad1f29e5a1890efdd`.
 - 2,305 regular files, 104,993,600 uncompressed bytes; 2,477 total entries.
-- The 16,173,056-byte beta ISO matches SHA-1 cc44afbe5b637256bbf3bddbbf53f3a2a0e20131. Its ISO directory includes 41 maps, five graphics styles, 19 monster graphics files, environmental samples, item graphics, the intro module, and five static-screen music modules. The browser boots the corresponding development installation from a virtual hard disk.
+- The 16,173,056-byte beta ISO matches SHA-1 cc44afbe5b637256bbf3bddbbf53f3a2a0e20131. Its ISO directory includes 41 maps, five graphics styles, 19 monster graphics files, environmental samples, item graphics, the intro module, and five static-screen music modules. The former reference emulator booted the corresponding development installation from a virtual hard disk; that optional runtime has since been removed.
 
 The uploader describes the CD32 build as incomplete and potentially non-working.
 This is not evidence of a verified runnable release. The item has a Public Domain

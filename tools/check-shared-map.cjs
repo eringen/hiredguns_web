@@ -23,6 +23,7 @@ const {chromium,webkit}=require('playwright');
     fs.mkdirSync(path.join(tmp,'tools'));
     const file=path.join(tmp,'tools/multiplayer-server.mjs');
     fs.copyFileSync('tools/multiplayer-server.mjs',file);
+    fs.copyFileSync('tools/room-capacity.mjs',path.join(tmp,'tools/room-capacity.mjs'));
     server=spawn(process.execPath,[file],{env:{...process.env,PORT:'0'}});
     const [line]=await once(server.stdout,'data'),port=line.toString().trim().split(':').pop();
     chrome=await chromium.launch({channel:'chrome'});safari=await webkit.launch();

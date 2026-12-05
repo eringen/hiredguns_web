@@ -43,7 +43,7 @@ const fs=require('node:fs');
     const initial=await page.evaluate(()=>JSON.parse(localStorage.getItem('hiredguns.mission.v1')));
     const eq=JSON.parse(fs.readFileSync('build/preview/equipment.json'));
     const gun=eq.items.findIndex(item=>item?.category===0 && item.damagePerHit && item.burst);
-    const sampleLength=name=>fs.statSync('build/preview/'+name+'.pcm').size;
+    const sampleLength=name=>JSON.parse(fs.readFileSync('build/preview/art/audio/loops.json'))[name].samples;
     const player=initial.state.members[0];
     const dx=d.type>>>11===21?1:0,dy=dx?0:1;
     Object.assign(player,{x:x-dx,y:y-dy,floor:z,dir:dx?1:2});
@@ -58,7 +58,7 @@ const fs=require('node:fs');
     // Compare the entire warning rectangle against the CD32 four-plane bitmap.
     function warningPixels(name) {
       const art=fs.readFileSync('build/preview/view-palette.bin'),palette=0;
-      const bob=fs.readFileSync('build/preview/'+name+'.bin'),start=bob.readUInt32BE(28);
+      const bob=fs.readFileSync('external/original/HiredGunsCD32_DevFiles/Graphics/Misc/Raw/'+name+'.bin'),start=bob.readUInt32BE(28);
       return Array.from({length:48*16},(_,i)=>{
         let ink=0;
         for(let plane=0;plane<4;plane++) if(bob[start+plane*96+(i>>3)]&(128>>(i&7))) ink+=1<<plane;
@@ -267,7 +267,7 @@ const fs=require('node:fs');
     // Place the same observer in half-depth water and compare the source foam mask.
     initial.machines.changes.push([d.key-dx-dy*23,1|4|(1<<17)]);
     await restore(initial);
-    const bytes=fs.readFileSync('build/preview/Foam.bin'),start=bytes.readUInt32BE(42);
+    const bytes=fs.readFileSync('external/original/HiredGunsCD32_DevFiles/Graphics/Misc/Raw/Foam.bin'),start=bytes.readUInt32BE(42);
     const foam=[...fs.readFileSync('build/preview/view-palette.bin').subarray(51,54)];
     const pixels=await canvas.evaluate(c=>Array.from(c.getContext('2d').getImageData(2,52,142,12).data));
     let matched=0;
@@ -285,20 +285,22 @@ const fs=require('node:fs');
     const shallowPickup=structuredClone(initial),location=d.key-dx-dy*23;
     shallowPickup.state.ground.push([location,{id:76,ammo:0,damage:0}]);
     const style='build/preview/styles/'+level.style+'/';
-    const [offset]=JSON.parse(fs.readFileSync(style+'terrain.json'))['container'+(eq.items[76].container-1)];
-    const sheet=fs.readFileSync(style+'terrain.bin'),record=offset+18+44*14;
-    const w=sheet.readUInt16BE(record),h=sheet.readUInt16BE(record+2);
-    const pickupX=2+sheet.readInt16BE(record+4),pickupY=14+sheet.readInt16BE(record+6);
-    const data=offset+sheet.readUInt32BE(record+10),stride=w*h/8;
+    const sheetName='terrain-container'+(eq.items[76].container-1);
+    const sheet=JSON.parse(fs.readFileSync(style+sheetName+'.json')),record=sheet.sprites[44];
+    const [sx,sy,w,h]=sheet.boxes[record.image];
+    const pickupX=2+record.x,pickupY=14+record.y;
+    const pickupExpected=await page.evaluate(async({path,sx,sy,w,h})=>{
+      const image=new Image();image.src=path;await image.decode();
+      const c=document.createElement('canvas');c.width=w;c.height=h;
+      const ctx=c.getContext('2d');ctx.drawImage(image,sx,sy,w,h,0,0,w,h);
+      return Array.from(ctx.getImageData(0,0,w,h).data);
+    },{path:'styles/'+level.style+'/'+sheetName+'.png',sx,sy,w,h});
     const palette=fs.readFileSync('build/preview/view-palette.bin');
     await restore(shallowPickup);
     const pickupPixels=await canvas.evaluate((c,[x,y,w,h])=>Array.from(c.getContext('2d').getImageData(x,y,w,h).data),[pickupX,pickupY,w,h]);
     for(let i=0;i<w*h;i++){
-      const at=data+(i>>3),mask=128>>(i&7);
-      if(!(sheet[at+4*stride]&mask)) continue;
-      let ink=0;
-      for(let plane=0;plane<4;plane++) if(sheet[at+plane*stride]&mask) ink|=1<<plane;
-      assert.deepEqual(pickupPixels.slice(i*4,i*4+3),Array.from(palette.subarray(ink*3,ink*3+3)));
+      if(!pickupExpected[i*4+3]) continue;
+      assert.deepEqual(pickupPixels.slice(i*4,i*4+3),pickupExpected.slice(i*4,i*4+3));
     }
     // Container 4 has fifty pen-13 pixels in its near sprite. Deep water
     // selects pen 29 for all fifty. The Copper changes it to $654 in the view.
@@ -307,11 +309,22 @@ const fs=require('node:fs');
     crate.state.ground.push([location,{id:crateId,ammo:0,damage:0}]);
     // A controlled pen-6 patch exercises the underwater wall register on
     // each scanline, including maps whose shipped walls do not use that pen.
-    const wallBytes=Buffer.from(fs.readFileSync(style+'Stone.bin'));
-    const wallRecord=18+41*14,wallStart=wallBytes.readUInt32BE(wallRecord+10);
-    const wallStride=wallBytes.readUInt16BE(wallRecord)*wallBytes.readUInt16BE(wallRecord+2)/8;
-    for(let n=0;n<4;n++) wallBytes.fill((6&(1<<n))?255:0,wallStart+n*wallStride,wallStart+(n+1)*wallStride);
-    await page.route('**/Stone.bin',route=>route.fulfill({body:wallBytes}));
+    const wallMeta=JSON.parse(fs.readFileSync(style+'Stone.json'));
+    const wallBox=wallMeta.boxes[wallMeta.sprites[41].image];
+    for(const suffix of ['', '-lit', '-indices']){
+      const path='styles/'+level.style+'/Stone'+suffix+'.png';
+      const ink=suffix==='-lit'?38:6;
+      const rgb=suffix==='-indices'?[6,0,0]:Array.from(palette.subarray(ink*3,ink*3+3));
+      const png=await page.evaluate(async({path,box,rgb})=>{
+        const image=new Image();image.src=path;await image.decode();
+        const c=document.createElement('canvas');c.width=image.width;c.height=image.height;
+        const ctx=c.getContext('2d');ctx.drawImage(image,0,0);
+        const [x,y,w,h]=box,patch=ctx.getImageData(x,y,w,h);
+        for(let i=0;i<patch.data.length;i+=4) patch.data.set(rgb,i);
+        ctx.putImageData(patch,x,y);return c.toDataURL().split(',')[1];
+      },{path,box:wallBox,rgb});
+      await page.route('**/'+path,route=>route.fulfill({contentType:'image/png',body:Buffer.from(png,'base64')}));
+    }
     crate.machines.changes.push([location,1],[d.key,3]);
     await restore(crate);
     const rgbScene=()=>canvas.evaluate(c=>Array.from(c.getContext('2d').getImageData(2,14,144,84).data));
@@ -331,7 +344,7 @@ const fs=require('node:fs');
     }
     assert.equal(crateHighlights,50);
     assert.ok(wallHighlights>0);
-    await page.unroute('**/Stone.bin');
+    for(const suffix of ['', '-lit', '-indices']) await page.unroute('**/styles/'+level.style+'/Stone'+suffix+'.png');
     const locked=level.doors.find(d=>d.key && d.dir===3 && d.lock>=73 && !d.buttonOnly);
     const keyPos=locked.key, lx=keyPos%23,ly=Math.floor(keyPos/23)%23,lz=Math.floor(keyPos/529);
     Object.assign(player,{x:lx-1,y:ly,floor:lz,dir:1,held:null,pack:[]});

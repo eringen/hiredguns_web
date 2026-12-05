@@ -1,10 +1,10 @@
 // Run against the multiplayer server, using main's browser modules for the reference round.
 const assert=require('node:assert/strict');
 const {execFileSync}=require('node:child_process');
-const {statSync}=require('node:fs');
+const {readFileSync}=require('node:fs');
 const {chromium,webkit}=require('playwright');
 const base=process.argv[2] || 'http://localhost:8013';
-const shotLength=statSync('build/preview/NewGun2.pcm').size;
+const shotLength=JSON.parse(readFileSync('build/preview/art/audio/loops.json')).NewGun2.samples;
 async function instrument(page){
   const {readRoomUpdate}=await import('../src/room-wire.mjs');
   await page.addInitScript({content:'window.unpackRoom='+readRoomUpdate.toString()});

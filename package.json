@@ -1,12 +1,21 @@
 {
-  "name": "hired-guns-multiplayer",
+  "name": "hired-guns",
   "private": true,
   "scripts": {
+    "start": "node tools/multiplayer-server.mjs",
     "multiplayer": "node tools/multiplayer-server.mjs",
-    "test:multiplayer": "node --test tools/test-multiplayer.mjs"
+    "build": "make preview-build",
+    "test": "node tools/check-gameplay.mjs && node tools/check-visibility.mjs && node --test tools/test-*.mjs",
+    "test:multiplayer": "node --test tools/test-multiplayer.mjs",
+    "test:browser": "node tools/check-screens.cjs http://127.0.0.1:8013"
   },
   "dependencies": {
-    "three": "^0.187.0",
     "ws": "8.23.0"
+  },
+  "engines": {
+    "node": ">=24"
+  },
+  "devDependencies": {
+    "playwright": "1.63.0"
   }
 }

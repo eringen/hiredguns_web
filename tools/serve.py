@@ -1,15 +1,10 @@
-"""Serve the local port with shared memory enabled for the Amiga emulator."""
+"""Serve the local single-player preview. Use npm start for multiplayer."""
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from functools import partial
 import argparse
 
 class Handler(SimpleHTTPRequestHandler):
     protocol_version = "HTTP/1.1"
-
-    def end_headers(self):
-        self.send_header("Cross-Origin-Opener-Policy", "same-origin")
-        self.send_header("Cross-Origin-Embedder-Policy", "credentialless")
-        super().end_headers()
 
 class PreviewServer(ThreadingHTTPServer):
     request_queue_size = 128

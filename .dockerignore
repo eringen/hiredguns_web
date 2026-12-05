@@ -1,0 +1,17 @@
+**
+!Dockerfile
+!Makefile
+!package.json
+!package-lock.json
+!src/
+!src/**
+!web/
+!web/**
+!tools/
+!tools/**
+!external/
+!external/downloads/
+!external/downloads/HiredGunsCD32_DevFiles.tar.xz
+!external/downloads/libxmp-4.6.2.tar.gz
+**/__pycache__/
+**/*.pyc

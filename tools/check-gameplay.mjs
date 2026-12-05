@@ -138,7 +138,8 @@ assert.ok(cues.some(([n,period])=>n==='DoorClosed' && period===568));
 const bank=fs.readFileSync('external/original/HiredGunsCD32_DevFiles/Data/GameChip.dat/Misc.sfx');
 for(const [slot,name] of [[1,'BlockSlide'],[4,'DoorClosed'],[5,'DoorOpening'],[7,'Button']]){
   const body=bank.indexOf('BODY',bank.readUInt32BE((slot-1)*4));
-  assert.deepEqual(fs.readFileSync('build/preview/'+name+'.pcm'),bank.subarray(body+8,body+8+bank.readUInt32BE(body+4)));
+  const wav=fs.readFileSync('build/preview/art/audio/'+name+'.wav');
+  assert.deepEqual(Buffer.from(Uint8Array.from(wav.subarray(44),v=>v^128)),bank.subarray(body+8,body+8+bank.readUInt32BE(body+4)));
 }
 console.log('Door cues use the original sample bytes and Paula periods.');
 

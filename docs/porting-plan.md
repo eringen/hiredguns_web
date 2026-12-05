@@ -1,5 +1,8 @@
 # Faithful game port
 
+Historical design notes. The deployed implementation now uses JavaScript, Canvas
+2D, and a Node WebSocket server; see README.md for the current build and scope.
+
 ## Scope
 
 The target is original Hired Guns gameplay in a browser. CD32 enhanced graphics

@@ -1,0 +1,21 @@
+services:
+  game:
+    image: hiredguns:original
+    build: .
+    restart: unless-stopped
+    init: true
+    environment:
+      PUBLIC_ORIGIN: https://hiredguns.eringen.com
+      PORT: "8013"
+    ports:
+      - "127.0.0.1:8013:8013"
+    read_only: true
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"

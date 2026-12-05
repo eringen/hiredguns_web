@@ -8,6 +8,7 @@ import { readFile, stat } from 'node:fs/promises';
 import { dirname, extname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { WebSocketServer, WebSocket } from 'ws';
+import {MAX_PLAYERS,hasPlayerCapacity} from './room-capacity.mjs';
 import { readLevel } from '../src/level.mjs';
 
 import { combat } from '../src/combat.mjs';
@@ -28,12 +29,17 @@ const rooms = new Map();
 const publicOrigin = process.env.PUBLIC_ORIGIN && new URL(process.env.PUBLIC_ORIGIN).origin;
 
 const moves = new Map([['Forward',0],['Back',2],['Strafe left',3],['Strafe right',1]]);
-const types = {'.html':'text/html','.mjs':'text/javascript','.js':'text/javascript','.jpg':'image/jpeg','.jpeg':'image/jpeg','.webp':'image/webp','.json':'application/json','.png':'image/png','.mp3':'audio/mpeg'};
-const assets = /^\/(?:[\w-]+\.(?:mjs|json|bin|pcm|8svx|mp3)|(?:index|isometric)\.html|(?:art|maps|styles|atmos|vendor|isometric-textures)\/(?:[\w-]+\/)*[\w.-]+)$/;
+const types = {'.html':'text/html; charset=utf-8','.mjs':'text/javascript; charset=utf-8','.json':'application/json','.png':'image/png','.mp3':'audio/mpeg','.wav':'audio/wav'};
+const assets = /^\/(?:[\w-]+\.(?:mjs|json|mp3)|(?:hud-font|view-palette)\.bin|index\.html|(?:art|maps|styles)\/(?:[\w-]+\/)*[\w-]+\.(?:json|png|wav|map))$/;
 
 const server = http.createServer(async (req,res) => {
   try {
     const url = new URL(req.url,'http://localhost');
+    res.setHeader('X-Content-Type-Options','nosniff');
+    if(url.pathname==='/healthz' && ['GET','HEAD'].includes(req.method)){
+      res.writeHead(200,{'Content-Type':'application/json','Cache-Control':'no-store'});
+      res.end(req.method==='HEAD'?undefined:JSON.stringify({status:'ok'}));return;
+    }
     if(req.method==='GET' && /^\/rooms\/[0-9a-f]{24}$/.test(url.pathname)){
       const room=rooms.get(url.pathname.slice(7));
       if(!room){res.writeHead(404).end();return;}
@@ -46,9 +52,24 @@ const server = http.createServer(async (req,res) => {
     const file = join(root,path);
     const info = await stat(file);
     if (!info.isFile()) throw Error();
-    res.writeHead(200,{'Content-Type':types[extname(file)] || 'application/octet-stream','Content-Length':info.size});
+    let start=0,end=info.size-1,status=200;
+    const headers={'Content-Type':types[extname(file)] || 'application/octet-stream',
+      'Cache-Control':'no-cache','Accept-Ranges':'bytes'};
+    if(req.headers.range){
+      const range=/^bytes=(\d*)-(\d*)$/.exec(req.headers.range);
+      if(range && (range[1] || range[2])){
+        start=range[1]?Number(range[1]):Math.max(0,info.size-Number(range[2]));
+        end=range[1] && range[2]?Math.min(Number(range[2]),end):end;
+      }
+      if(!range || (!range[1] && !range[2]) || !Number.isSafeInteger(start) || !Number.isSafeInteger(end) || start>end){
+        res.writeHead(416,{'Content-Range':`bytes */${info.size}`}).end();return;
+      }
+      status=206;headers['Content-Range']=`bytes ${start}-${end}/${info.size}`;
+    }
+    headers['Content-Length']=end-start+1;
+    res.writeHead(status,headers);
     if (req.method === 'HEAD') res.end();
-    else createReadStream(file).on('error',()=>res.destroy()).pipe(res);
+    else createReadStream(file,{start,end}).on('error',()=>res.destroy()).pipe(res);
   } catch { res.writeHead(404).end(); }
 });
 
@@ -197,6 +218,10 @@ server.on('upgrade',(req,socket,head)=>{
   } catch { socket.destroy(); return; }
   ws.handleUpgrade(req,socket,head,client=>{
     let room = rooms.get(id);
+    const previous=token && room ? room.tokens.indexOf(token) : -1;
+    if(!hasPlayerCapacity(rooms,room?.peers[previous])){
+      client.close(1013,`Server full (${MAX_PLAYERS} players)`);return;
+    }
     if (capacity && rooms.size<128) {
       id = randomBytes(12).toString('hex');
       room={id,peers:Array(capacity).fill(null),ids,tokens:Array(capacity).fill(null),generation:0,
@@ -204,7 +229,6 @@ server.on('upgrade',(req,socket,head)=>{
       deploy(room,map);
       rooms.set(id,room);
     }
-    const previous=token && room ? room.tokens.indexOf(token) : -1;
     const slot=previous>=0 ? previous : room?.peers.indexOf(null);
     if (!room || slot<0) { client.close(1008,room?'Room full':'Room unavailable'); return; }
     clearTimeout(room.expiry);
@@ -283,4 +307,10 @@ setInterval(()=>{
 },20).unref();
 server.listen(Number(process.env.PORT ?? 8013),'0.0.0.0',()=>{
   console.log('Multiplayer listening on 0.0.0.0:'+server.address().port);
+});
+
+for(const signal of ['SIGTERM','SIGINT']) process.once(signal,()=>{
+  for(const client of ws.clients) client.close(1001,'Server restarting');
+  server.close(()=>process.exit(0));
+  setTimeout(()=>process.exit(0),5000).unref();
 });

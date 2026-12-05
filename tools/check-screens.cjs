@@ -12,6 +12,7 @@ async function check() {
     const page = await browser.newPage({viewport:{width:960,height:720}});
     const errors = [];
     page.on('pageerror',error=>errors.push(error.message));
+    page.on('response',response=>{if(response.status()>=400) errors.push(`${response.status()} ${response.url()}`);});
     await page.addInitScript(()=>{
       document.addEventListener('DOMContentLoaded',()=>{void window.details;});
       const AudioElement=window.Audio;
@@ -19,6 +20,14 @@ async function check() {
       window.Audio=class extends AudioElement {
         constructor(src){super(src);window.menuTracks.push(this);}
       };
+      const getContext=HTMLCanvasElement.prototype.getContext;
+      HTMLCanvasElement.prototype.getContext=function(type,...args){
+        if(type!=='2d') throw new Error('Original game requested '+type);
+        return getContext.call(this,type,...args);
+      };
+      window.sampleStarts=0;
+      const start=AudioBufferSourceNode.prototype.start;
+      AudioBufferSourceNode.prototype.start=function(...args){window.sampleStarts++;return start.apply(this,args);};
     });
     await page.goto(base);
     const front = page.locator('#front');
@@ -27,7 +36,7 @@ async function check() {
     // An unrelated gesture unlocks sound while keeping the splash visible.
     await front.press('Shift');
     await page.waitForFunction(()=>window.menuTracks.some(t=>t.src.endsWith('/front.mp3') && t.currentTime>0));
-    const card=()=>front.locator('canvas').evaluate(c=>c.toDataURL());
+    const card=()=>front.locator(':scope > canvas').evaluate(c=>c.toDataURL());
     const firstCard=await card();
     await page.waitForFunction(()=>document.querySelector('#front').classList.contains('scanning'));
     await page.waitForFunction(()=>!document.querySelector('#front').classList.contains('scanning'));
@@ -56,6 +65,7 @@ async function check() {
     await page.getByRole('button',{name:'Full campaign game'}).click();
     const roster=page.locator('#toggle-person');
     await roster.waitFor();assert.equal(await page.locator('#world').isVisible(),false);
+    await page.waitForFunction(()=>window.menuTracks.some(t=>t.src.endsWith('/chselect.mp3') && !t.paused && t.currentTime>0));
     for(let i=0;i<4;i++){
       if(i) {
         const previous=await roster.getAttribute('aria-label');
@@ -67,6 +77,7 @@ async function check() {
       if(i===1) await page.locator('#mission-screen').screenshot({path:directory+'/native-character-menu.png'});
     }
     await page.keyboard.press('Enter');await page.locator('#world').waitFor();
+    await page.waitForFunction(()=>window.menuTracks.some(t=>t.src.endsWith('/world.mp3') && !t.paused && t.currentTime>0));
     assert.deepEqual(await page.locator('#world button:enabled').evaluateAll(nodes=>nodes.map(b=>b.dataset.location)),['7']);
     await page.waitForTimeout(1300);
     await page.keyboard.down('ArrowRight');await page.waitForTimeout(250);await page.keyboard.up('ArrowRight');
@@ -93,6 +104,7 @@ async function check() {
     assert.match(await view.evaluate(c=>c.style.cursor),/mouse4/);
     await page.mouse.click(...point(121,39));
     assert.match(await page.locator('#status').textContent(),/East/);
+    assert.ok(await page.evaluate(()=>window.sampleStarts>0),'Original effects play after entering a mission');
     await page.mouse.click(...point(49,5));
     assert.match(await view.locator('..').getAttribute('aria-label'),/Store/);
     await page.mouse.click(...point(32,55));
